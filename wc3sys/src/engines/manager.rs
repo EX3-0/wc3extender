@@ -115,7 +115,7 @@ fn map_payload_for(engine: &Arc<dyn Engine>) -> Option<Vec<u8>> {
     Some(payload)
 }
 
-fn config_all() {
+fn rebuild_all() {
     clear_callbacks();
 
     let native_snapshot = natives::snapshot();
@@ -123,11 +123,19 @@ fn config_all() {
     for engine in snapshot() {
         let payload = map_payload_for(&engine);
         engine.set_map_payload(payload);
-        engine.config();
+        engine.rebuild();
+
         for rec in &native_snapshot {
             engine.register_native(&rec.name, &rec.signature, rec.func as *const c_void);
         }
-        engine.post_config();
+
+        engine.configure();
+    }
+}
+
+fn execute_map_entrypoints() {
+    for engine in snapshot() {
+        engine.execute_map_entrypoint();
     }
 }
 
@@ -145,10 +153,8 @@ pub(super) fn on_jass_native_registered(name: &str, signature: &str, func: *cons
 struct EnginesLifecycle;
 
 impl EnginesLifecycle {
-    fn on_config_rebuild(&self, event: &ConfigRebuild) {
-        let _ = event.reload;
-        config_all();
-        function_called_for_all("config");
+    fn on_config_rebuild(&self, _: &ConfigRebuild) {
+        rebuild_all();
     }
 
     fn on_main_started(&self, _: &MainStarted) {
@@ -168,7 +174,7 @@ pub fn init() -> Result<()> {
     natives::init();
     handlers::install()?;
 
-    install(Arc::new(lua::LuaEngine::new()))?;
+    lua::install()?;
 
     lifecycle::component(Arc::new(EnginesLifecycle))
         .on(EnginesLifecycle::on_config_rebuild)
@@ -178,4 +184,9 @@ pub fn init() -> Result<()> {
 
     logging::info("engines: initialized");
     Ok(())
+}
+
+pub fn execute_config_entrypoints() {
+    execute_map_entrypoints();
+    function_called_for_all("config");
 }

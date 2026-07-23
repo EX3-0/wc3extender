@@ -1,6 +1,6 @@
 use core::ffi::c_void;
 
-use crate::{addresses, archives, engines, jass, lifecycle, logging, natives, plugins, ui};
+use crate::{addresses, archives, engines, jass, lifecycle, logging, maps, natives, plugins, ui};
 
 pub unsafe extern "system" fn worker_thread(_param: *mut c_void) -> u32 {
     let _ = logging::init();
@@ -39,6 +39,11 @@ pub unsafe extern "system" fn worker_thread(_param: *mut c_void) -> u32 {
 
     if let Err(e) = archives::init() {
         logging::error_value("archives init failed", &e);
+        return 1;
+    }
+
+    if let Err(e) = maps::init() {
+        logging::error_value("maps init failed", &e);
         return 1;
     }
 

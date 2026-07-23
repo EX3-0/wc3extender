@@ -43,10 +43,15 @@ fn run() -> Result<(), String> {
     }
 
     let wc3_exe = load_or_pick_exe(&config_path)?;
-    let process = launch_suspended(&wc3_exe)?;
+    let launch_args = std::env::args().skip(1).collect::<Vec<_>>();
+    let process = launch_suspended(&wc3_exe, &launch_args)?;
 
     thread::sleep(Duration::from_millis(500));
 
+    // Inject BEFORE resuming: wc3sys installs hooks on early game init
+    // functions (e.g. InitWar3MpqArchives) that fire once during startup.
+    // If we resume first, those calls happen before the hooks are in place
+    // and the corresponding events never fire.
     let inject_result = unsafe { inject_dll(process.process_info.hProcess, &dll_path) };
 
     unsafe {
@@ -109,9 +114,10 @@ struct LaunchedProcess {
     process_info: PROCESS_INFORMATION,
 }
 
-fn launch_suspended(exe: &Path) -> Result<LaunchedProcess, String> {
+fn launch_suspended(exe: &Path, args: &[String]) -> Result<LaunchedProcess, String> {
     let exe_c = cstring_path(exe)?;
     let working_dir = exe.parent().map(cstring_path).transpose()?;
+    let mut command_line = command_line_bytes(exe, args)?;
 
     let mut startup: STARTUPINFOA = unsafe { zeroed() };
     startup.cb = size_of::<STARTUPINFOA>() as u32;
@@ -121,7 +127,7 @@ fn launch_suspended(exe: &Path) -> Result<LaunchedProcess, String> {
     let ok = unsafe {
         CreateProcessA(
             exe_c.as_ptr() as *const u8,
-            null_mut(),
+            command_line.as_mut_ptr(),
             null(),
             null(),
             0,
@@ -141,6 +147,52 @@ fn launch_suspended(exe: &Path) -> Result<LaunchedProcess, String> {
     }
 
     Ok(LaunchedProcess { process_info })
+}
+
+fn command_line_bytes(exe: &Path, args: &[String]) -> Result<Vec<u8>, String> {
+    let mut command_line = quote_windows_arg(&exe.to_string_lossy());
+
+    for arg in args {
+        command_line.push(' ');
+        command_line.push_str(&quote_windows_arg(arg));
+    }
+
+    CString::new(command_line)
+        .map(CString::into_bytes_with_nul)
+        .map_err(|_| "launch arguments contain NUL".to_string())
+}
+
+fn quote_windows_arg(arg: &str) -> String {
+    if arg.is_empty() {
+        return "\"\"".to_string();
+    }
+
+    if !arg.bytes().any(|b| matches!(b, b' ' | b'\t' | b'"' | b'\\')) {
+        return arg.to_string();
+    }
+
+    let mut out = String::from("\"");
+    let mut backslashes = 0usize;
+
+    for ch in arg.chars() {
+        match ch {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.extend(std::iter::repeat('\\').take(backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.extend(std::iter::repeat('\\').take(backslashes));
+                backslashes = 0;
+                out.push(ch);
+            }
+        }
+    }
+
+    out.extend(std::iter::repeat('\\').take(backslashes * 2));
+    out.push('"');
+    out
 }
 
 unsafe fn inject_dll(process: HANDLE, dll_path: &Path) -> Result<(), String> {

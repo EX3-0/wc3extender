@@ -12,8 +12,8 @@ log-mpq-mounting = []
 log-invoke-code = []
 
 [dependencies]
-mlua = { version = "0.11.6", features = ["lua53", "vendored", "send"] }
-wc3 = { path = "../wc3" }
+mlua = { version = "0.11.6", features = ["lua53", "send"] }
+wc3 = { path = "../wc3", features = ["mapfmt"] }
 
 [dependencies.windows-sys]
 version = "0.59"
@@ -28,5 +28,3 @@ features = [
 
 [lib]
 crate-type = ["cdylib"]
-[build]
-rustflags = ["-A", "warnings"]

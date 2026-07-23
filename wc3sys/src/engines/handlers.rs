@@ -1,7 +1,7 @@
 use core::ffi::{c_void, CStr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::{addresses, hooks as hook_manager, jass, logging};
+use crate::{addresses, hooks as hook_manager, jass};
 use crate::engines::CallbackContext;
 
 static INVOKE_CODE_CALLS: AtomicUsize = AtomicUsize::new(0);
@@ -93,6 +93,8 @@ unsafe extern "cdecl" fn invoke_code_handler(
     a7: u32,
 ) -> i32 {
     let n = INVOKE_CODE_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
+    #[cfg(not(feature = "log-invoke-code"))]
+    let _ = n;
 
     let _instance_guard = enter_jass_instance_index(jass_instance_index);
     crate::natives::frames::events::flush_pending_callbacks();

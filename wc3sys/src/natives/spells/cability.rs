@@ -12,9 +12,12 @@ const ABILITY_LEVEL_DWORDS: usize = 28;
 const FAKE_VTABLE_SLOTS: usize = 122;
 
 const CABILITY_METAMORPHOSIS_RAWCODE: u32 = fourcc("AEme");
+#[allow(dead_code)]
 const CBUFF_METAMORPHOSIS_REGISTRY_RAWCODE: u32 = fourcc("BEme");
 
+#[allow(dead_code)]
 const VT_CONFIG: usize = 0x32C;
+#[allow(dead_code)]
 const VT_METAMORPHOSIS_INITIALIZE: usize = 0x360;
 
 const ABILITY_OWNER_DWORD: usize = 0x30 / 4;
@@ -84,8 +87,8 @@ impl AbilityData {
         let mut level = Box::new([0u32; ABILITY_LEVEL_DWORDS]);
         let mut vtable = Box::new([0usize; FAKE_VTABLE_SLOTS]);
 
-        vtable[120] = fake_ability_is_buff_source as usize;
-        vtable[121] = fake_ability_is_other_source as usize;
+        vtable[120] = fake_ability_is_buff_source as *const () as usize;
+        vtable[121] = fake_ability_is_other_source as *const () as usize;
 
         let duration_bits = duration.to_bits();
         level[LEVEL_DURATION_NORMAL_DWORD] = duration_bits;

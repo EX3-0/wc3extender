@@ -2,6 +2,8 @@ pub mod frame_registry;
 pub mod frame_type;
 pub mod offsets;
 pub mod ops;
+pub mod queries;
+pub mod create_by_type;
 pub mod structs;
 pub mod types;
 

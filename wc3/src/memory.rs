@@ -37,3 +37,13 @@ pub unsafe fn read_f32(addr: usize) -> f32 {
 pub unsafe fn write_f32(addr: usize, value: f32) {
     unsafe { (addr as *mut f32).write_unaligned(value) };
 }
+
+#[inline]
+pub unsafe fn write_u8(addr: usize, value: u8) {
+    unsafe { (addr as *mut u8).write_unaligned(value) };
+}
+
+#[inline]
+pub unsafe fn read_u8(addr: usize) -> u8 {
+    unsafe { (addr as *const u8).read_unaligned() }
+}

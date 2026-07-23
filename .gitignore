@@ -1,0 +1,45 @@
+# Rust build artifacts
+target/
+**/target/
+*.pdb
+
+# Cargo local overrides (keep committed Cargo.lock for bins; ignore user tweaks)
+.cargo/registry/
+.cargo/git/
+
+# IDE / editors
+.vscode/
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Backup / scratch files
+*.bak
+*.bak[0-9]
+*.orig
+*.rej
+*.tmp
+*.log
+
+# OS / archive junk
+*.zip
+*.7z
+
+# Third-party redistributable Lua source (only prebuilt bindings are tracked)
+wc3sys/third_party/lua-5.3.6/
+wc3sys/third_party/*.tar.gz
+wc3sys/third_party/*.tgz
+
+# Local run artifacts
+*.dll.exp
+*.dll.lib
+*.exe.manifest
+
+# Environment / secrets
+.env
+.env.*
+!.env.example

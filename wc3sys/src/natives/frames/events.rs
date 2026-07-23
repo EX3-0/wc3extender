@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use crate::engines;
-use crate::logging;
 use crate::ui::events::{
     UiEvent,
     CONTROL_CLICK_EVENT,

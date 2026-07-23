@@ -1,5 +1,5 @@
 #![allow(non_snake_case)]
-//Currently Not Working
+
 use core::ffi::c_void;
 use std::ffi::CString;
 
@@ -51,10 +51,6 @@ fn native_name_from_type(type_name: &str) -> String {
         .strip_suffix("Fn")
         .unwrap_or(type_name)
         .to_owned()
-}
-
-fn static_addr(static_ea: usize) -> usize {
-    addresses::rebase(addresses::get().base, static_ea)
 }
 
 fn register_spell_native(name: &str, signature: &str, func: *const c_void) {

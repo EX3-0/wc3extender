@@ -11,6 +11,7 @@ mod read;
 #[allow(unused_imports)]
 pub use mount::mount_mpq_file;
 
+#[allow(unused_imports)]
 pub use queue::queue_mpq_file;
 pub use read::{read_cached_game_file, read_mpq_file};
 

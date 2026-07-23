@@ -1,5 +1,6 @@
 use core::ffi::c_void;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use mlua::Function;
 
@@ -10,14 +11,90 @@ use super::compat_scripts;
 use super::native_bindings;
 use super::runtime::LuaRuntime;
 
+#[derive(Clone)]
+struct PluginFunction {
+    name: String,
+    signature: String,
+    function: usize,
+}
+
 pub struct LuaEngine {
     runtime: Arc<LuaRuntime>,
+    plugin_functions: Mutex<HashMap<String, PluginFunction>>,
 }
 
 impl LuaEngine {
     pub fn new() -> Self {
         Self {
             runtime: LuaRuntime::new_shared(),
+            plugin_functions: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn state_ptr(&self) -> *mut c_void {
+        self.runtime.state_ptr()
+    }
+
+    pub fn generation(&self) -> u32 {
+        self.runtime.generation()
+    }
+
+    pub fn register_function(
+        &self,
+        name: &str,
+        signature: &str,
+        function: *const c_void,
+    ) -> Result<(), String> {
+        if function.is_null() {
+            return Err("null function".to_string());
+        }
+
+        super::sig::parse_signature(signature)?;
+
+        let record = PluginFunction {
+            name: name.to_owned(),
+            signature: signature.to_owned(),
+            function: function as usize,
+        };
+
+        if self.runtime.lua().is_some() {
+            native_bindings::register_native(
+                self.runtime.clone(),
+                &record.name,
+                &record.signature,
+                record.function as *const c_void,
+            )?;
+        }
+
+        self.plugin_functions
+            .lock()
+            .unwrap()
+            .insert(record.name.clone(), record);
+
+        Ok(())
+    }
+
+    fn restore_plugin_functions(&self) {
+        let functions: Vec<PluginFunction> = self
+            .plugin_functions
+            .lock()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect();
+
+        for function in functions {
+            if let Err(error) = native_bindings::register_native(
+                self.runtime.clone(),
+                &function.name,
+                &function.signature,
+                function.function as *const c_void,
+            ) {
+                logging::warn(&format!(
+                    "[lua] restore plugin function {}: {error}",
+                    function.name
+                ));
+            }
         }
     }
 }
@@ -47,17 +124,26 @@ impl Engine for LuaEngine {
         self.runtime.set_map_script(source);
     }
 
-    fn config(&self) {
+    fn rebuild(&self) {
         if let Err(e) = self.runtime.rebuild() {
-            logging::error(&format!("LuaEngine config: {e}"));
+            logging::error(&format!("LuaEngine rebuild: {e}"));
+            return;
         }
+
+        self.restore_plugin_functions();
     }
 
-    fn post_config(&self) {
+    fn configure(&self) {
         let Some(lua) = self.runtime.lua() else {
             return;
         };
         compat_scripts::load_all(&lua);
+    }
+
+    fn execute_map_entrypoint(&self) {
+        if let Err(e) = self.runtime.execute_map_script() {
+            logging::error(&format!("LuaEngine map entrypoint: {e}"));
+        }
     }
 
     fn function_called(&self, name: &str) {

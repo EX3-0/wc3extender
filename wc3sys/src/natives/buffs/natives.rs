@@ -1,12 +1,7 @@
 use core::ffi::c_void;
 use std::ffi::CString;
 
-use wc3::{alloc_executable, calc_rel32, read_bytes, write_bytes};
-
 use crate::{addresses, engines, logging};
-
-const APPLY_BUFF_FACTORY_WRAPPER_LEN: usize = 245;
-const APPLY_BUFF_FACTORY_RAWCODE_PATCH_OFFSETS: [usize; 3] = [0x16, 0x4D, 0xA5];
 
 const VT_CONFIG: usize = 0x32C;
 const VT_BASE_BIND: usize = 0x328;
@@ -31,7 +26,7 @@ type CreateCbufEffectFn = unsafe extern "thiscall" fn(
     a4: i32,
 ) -> *mut RawEffect;
 
-type AttachEffectToUnitFn = unsafe extern "thiscall" fn(unit: RawUnit, effect: RawEffect) -> i32;
+type NotifyEffectChangedFn = unsafe extern "thiscall" fn(unit: RawUnit, effect: RawEffect) -> i32;
 
 type EffectConfigFn = unsafe extern "thiscall" fn(
     effect: RawEffect,
@@ -121,11 +116,10 @@ unsafe fn bind_apply_buff(
 
 unsafe fn refresh_apply_buff_visual(
     effect: RawEffect,
-    target: RawUnit,
     duration: f32,
     config: *const u8,
 ) -> bool {
-    if effect == 0 || target == 0 || duration <= 0.0 {
+    if effect == 0 || duration <= 0.0 {
         return false;
     }
 
@@ -141,53 +135,6 @@ unsafe fn refresh_apply_buff_visual(
 
 
 
-unsafe fn create_effect_with_apply_buff_factory(rawcode: u32) -> RawEffect {
-    let template_addr = addresses::get().buffs.create_bslo_effect;
-    let template_len = APPLY_BUFF_FACTORY_WRAPPER_LEN;
-    let patch_offsets = &APPLY_BUFF_FACTORY_RAWCODE_PATCH_OFFSETS;
-
-    let Some(factory_addr) = (unsafe { alloc_executable(template_len) }) else {
-        return 0;
-    };
-
-    let mut bytes = unsafe { read_bytes(template_addr, template_len) };
-
-    for &off in patch_offsets {
-        if off + 4 > template_len {
-            return 0;
-        }
-
-        bytes[off..off + 4].copy_from_slice(&rawcode.to_le_bytes());
-    }
-
-    let mut i = 0usize;
-    while i + 5 <= template_len {
-        if bytes[i] == 0xE8 {
-            let old_disp = i32::from_le_bytes([
-                bytes[i + 1],
-                bytes[i + 2],
-                bytes[i + 3],
-                bytes[i + 4],
-            ]);
-
-            let old_next = template_addr.wrapping_add(i + 5);
-            let target = (old_next as isize).wrapping_add(old_disp as isize) as usize;
-            let new_disp = calc_rel32(factory_addr.wrapping_add(i), target);
-
-            bytes[i + 1..i + 5].copy_from_slice(&new_disp.to_le_bytes());
-            i += 5;
-        } else {
-            i += 1;
-        }
-    }
-
-    if unsafe { write_bytes(factory_addr, &bytes) }.is_err() {
-        return 0;
-    }
-
-    unsafe { create_effect_with_factory(factory_addr) }
-}
-
 unsafe fn apply_buff_to_unit(target: RawUnit, rawcode: u32, duration: f32) -> bool {
     if target == 0 || rawcode == 0 || duration <= 0.0 {
         return false;
@@ -198,10 +145,10 @@ unsafe fn apply_buff_to_unit(target: RawUnit, rawcode: u32, duration: f32) -> bo
 
     let existing = unsafe { find_effect_by_stored_rawcode(target, rawcode) };
     if existing != 0 {
-        return unsafe { refresh_apply_buff_visual(existing, target, duration, config.as_ptr()) };
+        return unsafe { refresh_apply_buff_visual(existing, duration, config.as_ptr()) };
     }
 
-    let effect = unsafe { create_effect_with_apply_buff_factory(rawcode) };
+    let effect = unsafe { create_effect_with_factory(addresses::get().buffs.create_bslo_effect) };
     if effect == 0 {
         return false;
     }
@@ -210,12 +157,15 @@ unsafe fn apply_buff_to_unit(target: RawUnit, rawcode: u32, duration: f32) -> bo
         return false;
     }
 
-    let attach: AttachEffectToUnitFn = unsafe {
+    // historically named attach_effect_to_unit is 0x6D4880:
+    // CUnit_NotifyEffectChanged    // vf+0x328 performs the target bind and duration setup. The address
+    // (target, effect), which indexes and refreshes UI.
+    let notify: NotifyEffectChangedFn = unsafe {
         core::mem::transmute(addresses::get().buffs.attach_effect_to_unit)
     };
 
     unsafe {
-        attach(target, effect);
+        notify(target, effect);
     }
 
     true

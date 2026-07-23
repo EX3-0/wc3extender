@@ -1,3 +1,5 @@
+use core::ffi::c_void;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mlua::{Lua, Value, Variadic};
@@ -12,6 +14,7 @@ pub struct LuaRuntime {
     callbacks: LuaCallbacks,
     context: Mutex<Option<EngineContext>>,
     map_script: Mutex<Option<String>>,
+    generation: AtomicU32,
 }
 
 impl LuaRuntime {
@@ -21,6 +24,7 @@ impl LuaRuntime {
             callbacks: LuaCallbacks::new(),
             context: Mutex::new(None),
             map_script: Mutex::new(None),
+            generation: AtomicU32::new(0),
         })
     }
 
@@ -47,14 +51,46 @@ impl LuaRuntime {
         lua.load(r#"print("LuaEngine ready")"#)
             .exec()
             .map_err(|e| e.to_string())?;
-        let map_script = self.map_script.lock().unwrap().clone();
-        let source = map_script.as_deref().unwrap_or(dev_script::MAIN);
-        lua.load(source)
-            .exec()
-            .map_err(|e| e.to_string())?;
 
         *self.lua.lock().unwrap() = Some(lua);
+        self.generation.fetch_add(1, Ordering::Release);
         Ok(())
+    }
+
+    pub fn execute_map_script(&self) -> Result<(), String> {
+        let Some(lua) = self.lua() else {
+            return Err("no lua state".to_string());
+        };
+
+        let map_script = self.map_script.lock().unwrap().clone();
+        let source = map_script.as_deref().unwrap_or(dev_script::MAIN);
+
+        lua.load(source)
+            .exec()
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn state_ptr(&self) -> *mut c_void {
+        let Some(lua) = self.lua() else {
+            return core::ptr::null_mut();
+        };
+
+        let mut state_ptr = core::ptr::null_mut();
+        let result: mlua::Result<()> = unsafe {
+            lua.exec_raw((), |state| {
+                state_ptr = state.cast::<c_void>();
+            })
+        };
+
+        if result.is_ok() {
+            state_ptr
+        } else {
+            core::ptr::null_mut()
+        }
+    }
+
+    pub fn generation(&self) -> u32 {
+        self.generation.load(Ordering::Acquire)
     }
 
     pub fn lua(&self) -> Option<Lua> {

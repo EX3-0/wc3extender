@@ -63,6 +63,7 @@ pub fn enable_mounting_after_engines_init() {
     flush_if_ready();
 }
 
+#[allow(dead_code)]
 pub fn queue_mpq_file(path: &str, priority: i32) -> Result<(), String> {
     let path = CString::new(path).map_err(|_| "path contains an interior NUL byte".to_string())?;
     queue_mpq_file_cstr(&path, priority)

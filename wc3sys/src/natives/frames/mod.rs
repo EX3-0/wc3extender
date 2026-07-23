@@ -13,6 +13,7 @@ pub mod offsets;
 pub mod frame_registry;
 pub mod ops;
 pub mod frame_type;
+pub mod create_frame_by_type;
 
 #[allow(unused_imports)]
 pub use types::*;
@@ -28,6 +29,7 @@ impl FramesLifecycle {
 
 pub fn init() -> crate::error::Result<()> {
     hooks::install()?;
+    create_frame_by_type::register_custom_natives();
     lifecycle::component(Arc::new(FramesLifecycle)).on(FramesLifecycle::on_config_started);
     Ok(())
 }

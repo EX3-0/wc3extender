@@ -7,6 +7,7 @@ mod engines;
 mod hooks;
 mod error;
 mod game;
+mod maps;
 mod natives;
 mod ui;
 mod jass;

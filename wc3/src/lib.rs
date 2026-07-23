@@ -12,14 +12,16 @@ pub mod inline_hook;
 pub mod jass;
 pub mod patch;
 pub mod plugins;
+pub mod engines;
+pub mod events; 
 
 mod sys;
-
 use std::sync::OnceLock;
 
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 
 pub use abi::{
+    LifecycleSubscription,
     OnPluginLoadedFn,
     Wc3Plugin,
     Wc3PluginInitFn,
@@ -27,13 +29,31 @@ pub use abi::{
     WC3_PLUGIN_ENTRYPOINT,
 };
 
+pub use events::{
+    LifecycleCallbackFn,
+    LifecycleEventKind,
+    LIFECYCLE_CONFIG_FINISHED,
+    LIFECYCLE_CONFIG_REBUILD,
+    LIFECYCLE_CONFIG_STARTED,
+    LIFECYCLE_JASS_FUNCTION_CALLED,
+    LIFECYCLE_MAIN_STARTED,
+    LIFECYCLE_NATIVE_REGISTRATION,
+    LIFECYCLE_WAR3_MPQ_ARCHIVES_FAILED,
+    LIFECYCLE_WAR3_MPQ_ARCHIVES_INITIALIZED,
+    LIFECYCLE_WAR3_MPQ_ARCHIVES_INITIALIZING,
+};
+
 pub use jass::{
     callbacks_mint,
     is_plugin_loaded,
     make_jass_string,
-    mount_mpq_file,
-    register_native,
+    mount_mpq_file
 };
+
+pub use engines::{
+	register_native
+};
+
 
 pub use hook::{
     Hook,
@@ -44,6 +64,9 @@ pub use hook::{
 pub use inline_hook::{InlineHook, InlineHookError, InlineHookErrorKind};
 
 pub use archives::queue_mpq_file;
+
+#[cfg(feature = "mapfmt")]
+pub use game::ce_ported::mapfmt;
 
 pub use patch::{
     alloc_executable,

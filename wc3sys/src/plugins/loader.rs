@@ -1,13 +1,13 @@
-use std::os::windows::ffi::OsStrExt;
 use std::fs;
+use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
-use wc3::{Wc3PluginInitFn, WC3_API_VERSION, WC3_PLUGIN_ENTRYPOINT};
+use wc3::{LifecycleSubscription, Wc3PluginInitFn, WC3_API_VERSION, WC3_PLUGIN_ENTRYPOINT};
 
 use super::registry::{self, LoadedPlugin};
-use crate::{logging, paths};
+use crate::{lifecycle::plugin_bridge, logging, paths};
 
 pub unsafe fn load_all() {
     let dlls = find_plugin_dlls();
@@ -23,6 +23,9 @@ pub unsafe fn load_all() {
                 logging::info(&format!("loaded {}", dll.display()));
 
                 let descriptor = unsafe { &*plugin.descriptor };
+
+                register_lifecycle_callbacks(descriptor.lifecycle_callbacks, descriptor.lifecycle_callback_count);
+
                 if let Some(on_load) = descriptor.on_plugin_loaded {
                     unsafe { on_load() };
                 }
@@ -32,6 +35,29 @@ pub unsafe fn load_all() {
             Err(e) => {
                 logging::error(&format!("plugin {} failed: {e}", dll.display()));
             }
+        }
+    }
+}
+
+fn register_lifecycle_callbacks(
+    callbacks: *const LifecycleSubscription,
+    count: usize,
+) {
+    if callbacks.is_null() {
+        if count != 0 {
+            logging::warn("plugin provided null lifecycle callback table with nonzero count");
+        }
+        return;
+    }
+
+    let callbacks = unsafe { core::slice::from_raw_parts(callbacks, count) };
+
+    for subscription in callbacks {
+        if !plugin_bridge::subscribe(subscription.event, subscription.callback) {
+            logging::warn(&format!(
+                "plugin subscribed to unknown lifecycle event {}",
+                subscription.event
+            ));
         }
     }
 }

@@ -88,5 +88,10 @@ address_group! {
         toc_unk_global: 0x10E91A4,
         string_hash_node_grow: 0x84AAA0,
         base_frame_hash_node_grow: 0x84A410,
+        c_frame_create: 0x895660,
+        c_simple_frame_create: 0x895710,
+        base_frame_hashnode_hashkey_str: 0x84BE90,
+        base_frame_hashnode_inherit: 0x8526D0,
+        copy_native_string: 0x468D40,
     }
 }

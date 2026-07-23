@@ -26,6 +26,9 @@ macro_rules! sys_fn {
 }
 
 sys_fn!(pub(crate) wc3sys_register_native: extern "C" fn(*const u8, *const u8, *const c_void));
+sys_fn!(pub(crate) wc3sys_lua_register_function: extern "C" fn(*const u8, *const u8, *const c_void) -> i32);
+sys_fn!(pub(crate) wc3sys_lua_state: extern "C" fn() -> *mut c_void);
+sys_fn!(pub(crate) wc3sys_lua_generation: extern "C" fn() -> u32);
 sys_fn!(pub(crate) wc3sys_make_jass_string: extern "C" fn(*const u8) -> i32);
 sys_fn!(pub(crate) wc3sys_is_plugin_loaded: extern "C" fn(*const u8) -> bool);
 sys_fn!(pub(crate) wc3sys_callbacks_mint: extern "C" fn(*const u8, u64) -> u32);

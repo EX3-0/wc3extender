@@ -4,7 +4,6 @@ use std::ffi::CString;
 use std::sync::{Mutex, OnceLock};
 
 use crate::jass::raw as jass_raw;
-use crate::logging;
 
 #[derive(Debug, Clone)]
 pub struct NativeRecord {

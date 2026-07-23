@@ -16,6 +16,7 @@ use std::ffi::CString;
 use crate::logging;
 
 pub use handlers::{best_jass_instance_index, current_jass_instance_index, enter_jass_instance_index};
+pub use manager::execute_config_entrypoints;
 
 #[derive(Debug, Clone, Copy)]
 pub enum CallbackContext {
@@ -51,11 +52,11 @@ pub trait Engine: Send + Sync {
 
     fn set_map_payload(&self, _payload: Option<Vec<u8>>) {}
 
-    fn config(&self);
+    fn rebuild(&self);
 
-    /// Called after `config` once all known natives have been registered
-    /// with the engine.
-    fn post_config(&self) {}
+    fn configure(&self) {}
+
+    fn execute_map_entrypoint(&self) {}
 
     fn function_called(&self, name: &str);
     fn register_native(&self, name: &str, signature: &str, func: *const c_void);

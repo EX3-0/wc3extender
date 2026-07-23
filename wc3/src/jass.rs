@@ -3,7 +3,6 @@ pub mod invoke;
 pub mod raw;
 pub mod signature;
 
-use core::ffi::c_void;
 use std::ffi::CString;
 
 use crate::sys::{
@@ -11,7 +10,6 @@ use crate::sys::{
     wc3sys_is_plugin_loaded,
     wc3sys_make_jass_string,
     wc3sys_mount_mpq_file,
-    wc3sys_register_native,
 };
 
 pub fn make_jass_string(s: &str) -> i32 {
@@ -24,16 +22,6 @@ pub fn is_plugin_loaded(plugin: &str) -> bool {
     wc3sys_is_plugin_loaded()(owner.as_ptr() as *const u8)
 }
 
-pub fn register_native(func: *const c_void, name: &str, signature: &str) {
-    let c_name = CString::new(name).expect("invalid native name");
-    let c_sig  = CString::new(signature).expect("invalid native signature");
-
-    wc3sys_register_native()(
-        c_name.as_ptr() as *const u8,
-        c_sig.as_ptr()  as *const u8,
-        func,
-    );
-}
 
 pub fn callbacks_mint(engine_name: &str, opaque: u64) -> u32 {
     let owner = CString::new(engine_name).expect("invalid engine name");

@@ -1,0 +1,5 @@
+[env]
+LUA_LIB = { value = "third_party/lua53/lib", relative = true }
+LUA_INC = { value = "third_party/lua53/include", relative = true }
+LUA_LIB_NAME = "lua53"
+LUA_LINK = "dylib"

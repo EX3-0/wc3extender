@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
+mod events;
 mod handlers;
 mod manager;
-mod phase;
+pub mod plugin_bridge;
 
-pub use phase::*;
+pub use events::*;
 
 pub fn init() -> crate::error::Result<()> {
     manager::init();

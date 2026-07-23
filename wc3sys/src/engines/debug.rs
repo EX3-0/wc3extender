@@ -25,7 +25,7 @@ impl DebugEngine {
 impl Engine for DebugEngine {
     fn name(&self) -> &'static str { "debug" }
 
-    fn config(&self) {
+    fn rebuild(&self) {
         let n = self.config_count.fetch_add(1, Ordering::Relaxed) + 1;
         logging::info(&format!("[debug] config #{n}"));
     }

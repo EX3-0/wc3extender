@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::logging;
 
-use super::phase::{
+use super::events::{
     ConfigFinished, ConfigRebuild, ConfigStarted, Event, JassFunctionCalled, MainStarted,
     NativeRegistration,
 };
@@ -105,6 +105,7 @@ pub fn observe_jass_function(name: &str) {
 
             emit(ConfigStarted { reload });
             emit(ConfigRebuild { reload });
+            crate::engines::execute_config_entrypoints();
             emit(ConfigFinished { reload });
         }
         "main" => {

@@ -2,45 +2,20 @@ use core::ffi::{c_void, CStr};
 
 use crate::addresses;
 
-pub type MakeJassStringFn = unsafe extern "thiscall" fn(
-    this: *const c_void,
-    c_string: *const u8,
-) -> i32;
-
-#[allow(dead_code)]
-pub type JassStringToCStrFn = unsafe extern "thiscall" fn(
-    this: *const c_void,
-) -> *const i8;
-
-pub type RegisterNativeFn = unsafe extern "C" fn(
-    impl_fn: *const c_void,
-    name: *const u8,
-    sig: *const u8,
-) -> i32;
-
-#[allow(dead_code)]
-pub type JassGetSubsystemFn = unsafe extern "C" fn(id: u32) -> *const c_void;
-
-pub type JassStringHandleToArgFn = unsafe extern "thiscall" fn(
-    this: *const c_void,
-    handle: u32,
-) -> *const c_void;
-
-pub type JassStringArgFromHandleByIndexFn = unsafe extern "C" fn(
-    instance_index: u32,
-    handle: u32,
-) -> *const c_void;
-
-pub type JassStringHandleFromCStrByIndexFn = unsafe extern "C" fn(
-    instance_index: u32,
-    c_string: *const u8,
-) -> u32;
-
-pub type JassInstanceFromIndexFn = unsafe extern "C" fn(instance_index: u32) -> *const c_void;
-pub type IsTriggerEnabledFn = unsafe extern "C" fn(trigger: u32) -> i32;
-pub type TriggerEvaluateFn = unsafe extern "C" fn(trigger: u32) -> i32;
-pub type TriggerExecuteFn = unsafe extern "C" fn(trigger: u32) -> i32;
-pub type PlayerFn = unsafe extern "C" fn(index: u32) -> u32;
+pub use super::abi::{
+    IsTriggerEnabledFn,
+    JassGetSubsystemFn,
+    JassInstanceFromIndexFn,
+    JassStringArgFromHandleByIndexFn,
+    JassStringHandleFromCStrByIndexFn,
+    JassStringHandleToArgFn,
+    JassStringToCStrFn,
+    MakeJassStringFn,
+    PlayerFn,
+    RegisterNativeFn,
+    TriggerEvaluateFn,
+    TriggerExecuteFn,
+};
 
 pub fn make_jass_string(c_string: *const u8) -> i32 {
     let addrs = addresses::get();

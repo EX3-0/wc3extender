@@ -29,8 +29,11 @@ pub mod abilities;
 pub mod archives;
 pub mod buffs;
 pub mod frames;
+pub mod ce_ported;
 pub mod jass;
+pub mod map_format;
 pub mod objects;
+pub mod storm;
 
 pub const IDA_BASE: usize = 0x400000;
 
@@ -43,8 +46,15 @@ pub struct GameAddrs {
     pub archives: archives::ArchiveAddrs,
     pub buffs: buffs::BuffAddrs,
     pub frames: frames::FrameAddrs,
+    pub forces: ce_ported::forces::ForceAddrs,
+    pub game_state: ce_ported::game_state::GameStateAddrs,
+    pub game_war3: ce_ported::game_war3::GameWar3Addrs,
+    pub groups: ce_ported::groups::GroupAddrs,
+    pub key: ce_ported::key::KeyAddrs,
     pub jass: jass::JassAddrs,
+    pub map_format: map_format::MapFormatAddrs,
     pub objects: objects::ObjectAddrs,
+    pub storm: storm::StormAddrs,
 }
 
 impl GameAddrs {
@@ -55,8 +65,15 @@ impl GameAddrs {
             archives: archives::ArchiveAddrs::from_base(base),
             buffs: buffs::BuffAddrs::from_base(base),
             frames: frames::FrameAddrs::from_base(base),
+            forces: ce_ported::forces::ForceAddrs::from_base(base),
+            game_state: ce_ported::game_state::GameStateAddrs::from_base(base),
+            game_war3: ce_ported::game_war3::GameWar3Addrs::from_base(base),
+            groups: ce_ported::groups::GroupAddrs::from_base(base),
+            key: ce_ported::key::KeyAddrs::from_base(base),
             jass: jass::JassAddrs::from_base(base),
+            map_format: map_format::MapFormatAddrs::from_base(base),
             objects: objects::ObjectAddrs::from_base(base),
+            storm: storm::StormAddrs::from_base(base),
         }
     }
 }
