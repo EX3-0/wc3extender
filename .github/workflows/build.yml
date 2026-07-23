@@ -1,0 +1,96 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -Awarnings
+
+jobs:
+  build:
+    name: build (i686-pc-windows-gnu)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 with mingw32 toolchain
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          update: false
+          install: >-
+            mingw-w64-i686-gcc
+          path-type: inherit
+
+      - name: Prepend mingw32 to PATH
+        shell: pwsh
+        run: |
+          "${{ steps.msys2.outputs.msys2-location }}\mingw32\bin" |
+            Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Write-Host "PATH now includes: ${{ steps.msys2.outputs.msys2-location }}\mingw32\bin"
+
+      - name: Install Rust i686-pc-windows-gnu target
+        shell: pwsh
+        run: |
+          rustup target add i686-pc-windows-gnu
+          rustc --version --verbose
+          cargo --version
+          gcc --version
+
+      - name: Cache cargo registry & git
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-registry-
+
+      - name: Cache target dirs
+        uses: actions/cache@v4
+        with:
+          path: |
+            wc3/target
+            wc3sys/target
+            wc3launcher/target
+          key: cargo-target-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-target-${{ runner.os }}-
+
+      - name: cargo check wc3
+        shell: cmd
+        working-directory: wc3
+        run: cargo check --target i686-pc-windows-gnu
+
+      - name: cargo build wc3sys (release)
+        shell: cmd
+        working-directory: wc3sys
+        run: cargo build --release --target i686-pc-windows-gnu
+
+      - name: cargo build wc3launcher (release)
+        shell: cmd
+        working-directory: wc3launcher
+        run: cargo build --release --target i686-pc-windows-gnu
+
+      - name: Stage build artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item wc3sys/target/i686-pc-windows-gnu/release/wc3sys.dll dist/
+          Copy-Item wc3launcher/target/i686-pc-windows-gnu/release/wc3launcher.exe dist/
+          Copy-Item wc3sys/third_party/lua53/bin/lua53.dll dist/
+          Get-ChildItem dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wc3extender-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
