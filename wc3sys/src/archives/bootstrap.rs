@@ -1,3 +1,4 @@
+use std::ffi::CString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -5,10 +6,9 @@ use std::sync::Arc;
 
 use crate::lifecycle::{self, War3MpqArchivesInitialized};
 use crate::{logging, paths};
-use super::mount;
 
-/// Priority that bootstrap-mounted MPQs are loaded at.
-const BOOTSTRAP_MPQ_PRIORITY: i32 = 3;
+/// Storm orders archives by signed priority; this keeps bootstrap overrides first.
+const BOOTSTRAP_MPQ_PRIORITY: i32 = i32::MAX;
 
 const MPQS_DIR_NAME: &str = "mpqs";
 
@@ -36,7 +36,9 @@ pub fn init() {
 /// Mounts bootstrap MPQs at most once.
 fn load_mpqs_once() -> Vec<PathBuf> {
     if BOOTSTRAP_MPQS_LOADED.swap(true, Ordering::SeqCst) {
-        crate::log_mpq_mounting!("bootstrap: MPQS folder already loaded, skipping duplicate load pass");
+        crate::log_mpq_mounting!(
+            "bootstrap: MPQS folder already loaded, skipping duplicate load pass"
+        );
         return Vec::new();
     }
 
@@ -63,17 +65,33 @@ fn load_mpqs() -> Vec<PathBuf> {
             continue;
         };
 
-        match mount::mount_mpq_file(path_str, BOOTSTRAP_MPQ_PRIORITY) {
-            Ok(handle) => {
-                crate::log_mpq_mounting!(
-                    "bootstrap: mounted {} (handle=0x{handle:x})",
+        let path = match CString::new(path_str) {
+            Ok(path) => path,
+            Err(_) => {
+                logging::warn(&format!(
+                    "bootstrap: skipping path containing NUL: {}",
                     mpq_path.display()
+                ));
+                continue;
+            }
+        };
+
+        match wc3::archives::open_archive_file(
+            &path,
+            BOOTSTRAP_MPQ_PRIORITY,
+            wc3::archives::mpq_open_flags::NONE,
+        ) {
+            Some(handle) => {
+                crate::log_mpq_mounting!(
+                    "bootstrap: synchronously mounted {} priority={} (handle=0x{handle:x})",
+                    mpq_path.display(),
+                    BOOTSTRAP_MPQ_PRIORITY
                 );
                 mounted.push(mpq_path);
             }
-            Err(err) => {
+            None => {
                 logging::warn(&format!(
-                    "bootstrap: failed to mount {}: {err}",
+                    "bootstrap: failed to mount {}",
                     mpq_path.display()
                 ));
             }

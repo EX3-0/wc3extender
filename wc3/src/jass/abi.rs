@@ -74,7 +74,18 @@ pub type JassStringHandleFromCStrByIndexFn = unsafe extern "C" fn(
 ) -> u32;
 
 pub type JassInstanceFromIndexFn = unsafe extern "C" fn(instance_index: u32) -> *const c_void;
+pub type CreateTriggerFn = unsafe extern "C" fn() -> u32;
+pub type DestroyTriggerFn = unsafe extern "C" fn(trigger: u32);
+pub type TriggerAddActionFn = unsafe extern "C" fn(trigger: u32, action: u32) -> u32;
 pub type IsTriggerEnabledFn = unsafe extern "C" fn(trigger: u32) -> i32;
 pub type TriggerEvaluateFn = unsafe extern "C" fn(trigger: u32) -> i32;
 pub type TriggerExecuteFn = unsafe extern "C" fn(trigger: u32) -> i32;
 pub type PlayerFn = unsafe extern "C" fn(index: u32) -> u32;
+
+/// `GetLocalPlayer() -> JassPlayer`. Client-local; returns the JASS handle
+/// of whichever player is running this instance of the game.
+pub type GetLocalPlayerFn = unsafe extern "C" fn() -> u32;
+
+/// `GetPlayerId(JassPlayer) -> int`. Returns the 0..27 slot index for a
+/// player handle.
+pub type GetPlayerIdFn = unsafe extern "C" fn(player: u32) -> i32;

@@ -43,11 +43,6 @@ type CSimpleStatusBarSetValueFn = unsafe extern "thiscall" fn(usize, f32) -> boo
 type CSimpleStatusBarSetMinMaxValueFn = unsafe extern "thiscall" fn(usize, f32, f32) -> bool;
 type CStatusBarSetValueFn = unsafe extern "thiscall" fn(usize, f32, i32) -> bool;
 type CStatusBarSetMinMaxValueFn = unsafe extern "thiscall" fn(usize, f32, f32) -> bool;
-type CStatusBarSetArtFn = unsafe extern "thiscall" fn(usize, *const i8, i32) -> i32;
-type CModelFrameAddModelFn = unsafe extern "thiscall" fn(usize, *const i8, i32) -> i32;
-type CSpriteFrameSetArtFn = unsafe extern "thiscall" fn(usize, *const i8, i32, i32) -> i32;
-type CSpriteFrameGetSpriteFn = unsafe extern "thiscall" fn(usize) -> usize;
-type CSpriteUberSetAnimationFn = unsafe extern "thiscall" fn(usize, *const i32, i32, i32) -> i32;
 type CLayoutFrameSetAllPointsFn = unsafe extern "thiscall" fn(usize, usize, i32) -> i32;
 type CLayoutFrameClearAllPointsFn = unsafe extern "thiscall" fn(usize, i32) -> i32;
 type CLayoutFrameSetPointAbsFn = unsafe extern "thiscall" fn(usize, i32, f32, f32, i32) -> i32;
@@ -629,7 +624,14 @@ pub unsafe fn text_value(frame: usize) -> Option<String> {
     }
 
     match unsafe { frame_registry::frame_type(frame) } {
-        FrameType::CEditBox => unsafe { ansi_string_value(frame + offsets::C_EDIT_BOX_TEXT) },
+        FrameType::CEditBox
+        | FrameType::CGlueEditBoxWar3
+        | FrameType::CSlashChatBox
+        | FrameType::CBattleNetChatEditBox
+        | FrameType::CChatEditBox
+        | FrameType::CChatEditBar => unsafe {
+            ansi_string_value(frame + offsets::C_EDIT_BOX_TEXT)
+        },
         FrameType::CTextArea => unsafe { ansi_string_value(frame + offsets::C_TEXT_AREA_TEXT) },
         FrameType::CSimpleFontString => unsafe { ansi_string_value(frame + offsets::C_SIMPLE_FONT_STRING_TEXT) },
         FrameType::CTextFrame | FrameType::CTimerTextFrame | FrameType::CListBoxItem => {
@@ -660,10 +662,16 @@ pub unsafe fn call_vtable_void(frame: usize, index: usize) -> bool {
     true
 }
 
+pub unsafe fn control_is_hovered(frame: usize) -> bool {
+    let f: CControlCheckStateFn =
+        unsafe { core::mem::transmute(addresses::get().frames.c_control_check_state) };
+    unsafe { f(frame, 16) }
+}
+
 pub unsafe fn control_is_checked(frame: usize) -> bool {
     let f: CControlCheckStateFn =
         unsafe { core::mem::transmute(addresses::get().frames.c_control_check_state) };
-    unsafe { f(frame, 2) }
+    unsafe { f(frame, 32) }
 }
 
 pub unsafe fn set_slider_value(frame: usize, value: f32) {
@@ -1138,53 +1146,6 @@ pub unsafe fn set_frame_step_size(frame: usize, step: f32) -> bool {
         write_i32(frame + offsets::C_CONTROL_STYLE_FLAGS, flags & !0x400);
         write_f32(frame + offsets::C_SLIDER_STEP_SIZE, step);
     }
-    true
-}
-
-pub unsafe fn set_frame_model(frame: usize, model: *const i8, model_type: i32, flag: i32) -> bool {
-    if frame == 0 || model.is_null() || !unsafe { frame_registry::is_valid(frame) } {
-        return false;
-    }
-
-    let ft = unsafe { frame_registry::frame_type(frame) };
-    unsafe {
-        match ft {
-            FrameType::CModelFrame => {
-                let f: CModelFrameAddModelFn = core::mem::transmute(addresses::get().frames.c_model_frame_add_model);
-                f(frame, model, model_type);
-                true
-            }
-            FrameType::CSpriteFrame => {
-                let f: CSpriteFrameSetArtFn = core::mem::transmute(addresses::get().frames.c_sprite_frame_set_art);
-                f(frame, model, model_type, flag);
-                true
-            }
-            FrameType::CStatusBar => {
-                let f: CStatusBarSetArtFn = core::mem::transmute(addresses::get().frames.c_status_bar_set_art);
-                f(frame, model, model_type);
-                true
-            }
-            _ => false,
-        }
-    }
-}
-
-pub unsafe fn set_frame_sprite_animate(frame: usize, primary_prop: i32, flags: i32) -> bool {
-    if frame == 0 || unsafe { frame_registry::frame_type(frame) } != FrameType::CSpriteFrame {
-        return false;
-    }
-
-    let get_sprite: CSpriteFrameGetSpriteFn =
-        unsafe { core::mem::transmute(addresses::get().frames.c_sprite_frame_get_sprite) };
-    let sprite = unsafe { get_sprite(frame) };
-    if sprite == 0 {
-        return false;
-    }
-
-    let prop = primary_prop;
-    let set_anim: CSpriteUberSetAnimationFn =
-        unsafe { core::mem::transmute(addresses::get().frames.c_sprite_uber_set_animation) };
-    unsafe { set_anim(sprite, &prop as *const i32, 1, flags) };
     true
 }
 

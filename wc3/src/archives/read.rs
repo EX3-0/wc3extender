@@ -12,8 +12,7 @@ pub type LoadCachedGameFileFn = unsafe extern "C" fn(
     take_ownership: i32,
 ) -> i32;
 
-pub type ReleaseLoadedFileBufferFn =
-    unsafe extern "C" fn(buffer: *mut u8, force_free: i32) -> i32;
+pub type ReleaseLoadedFileBufferFn = unsafe extern "C" fn(buffer: *mut u8, force_free: i32) -> i32;
 
 fn release_loaded_file_buffer(buffer: *mut u8) {
     if buffer.is_null() {

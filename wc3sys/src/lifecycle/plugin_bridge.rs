@@ -3,14 +3,15 @@ use core::ffi::c_void;
 use wc3::events::{
     LifecycleCallbackFn, LIFECYCLE_CONFIG_FINISHED, LIFECYCLE_CONFIG_REBUILD,
     LIFECYCLE_CONFIG_STARTED, LIFECYCLE_JASS_FUNCTION_CALLED, LIFECYCLE_MAIN_STARTED,
-    LIFECYCLE_NATIVE_REGISTRATION, LIFECYCLE_WAR3_MPQ_ARCHIVES_FAILED,
-    LIFECYCLE_WAR3_MPQ_ARCHIVES_INITIALIZED, LIFECYCLE_WAR3_MPQ_ARCHIVES_INITIALIZING,
+    LIFECYCLE_NATIVE_REGISTRATION, LIFECYCLE_SYNC_PACKET_RECEIVED,
+    LIFECYCLE_WAR3_MPQ_ARCHIVES_FAILED, LIFECYCLE_WAR3_MPQ_ARCHIVES_INITIALIZED,
+    LIFECYCLE_WAR3_MPQ_ARCHIVES_INITIALIZING,
 };
 
 use super::{
     ConfigFinished, ConfigRebuild, ConfigStarted, JassFunctionCalled, MainStarted,
-    NativeRegistration, War3MpqArchivesFailed, War3MpqArchivesInitialized,
-    War3MpqArchivesInitializing,
+    NativeRegistration, SyncPacketReceived, War3MpqArchivesFailed,
+    War3MpqArchivesInitialized, War3MpqArchivesInitializing,
 };
 
 pub fn subscribe(event: u8, callback: LifecycleCallbackFn) -> bool {
@@ -28,6 +29,7 @@ pub fn subscribe(event: u8, callback: LifecycleCallbackFn) -> bool {
             on_war3_mpq_archives_initialized(callback)
         }
         LIFECYCLE_WAR3_MPQ_ARCHIVES_FAILED => on_war3_mpq_archives_failed(callback),
+        LIFECYCLE_SYNC_PACKET_RECEIVED => on_sync_packet_received(callback),
         _ => return false,
     }
 
@@ -98,5 +100,12 @@ fn on_war3_mpq_archives_initialized(callback: LifecycleCallbackFn) {
 fn on_war3_mpq_archives_failed(callback: LifecycleCallbackFn) {
     super::on(move |_: &War3MpqArchivesFailed| {
         emit_unit(LIFECYCLE_WAR3_MPQ_ARCHIVES_FAILED, callback);
+    });
+}
+
+fn on_sync_packet_received(callback: LifecycleCallbackFn) {
+    super::on(move |event: &SyncPacketReceived| {
+        let event = event.as_abi();
+        emit(LIFECYCLE_SYNC_PACKET_RECEIVED, &event, callback);
     });
 }

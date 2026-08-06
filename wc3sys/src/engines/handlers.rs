@@ -97,7 +97,6 @@ unsafe extern "cdecl" fn invoke_code_handler(
     let _ = n;
 
     let _instance_guard = enter_jass_instance_index(jass_instance_index);
-    crate::natives::frames::events::flush_pending_callbacks();
 
     if code_id >= 0x80000000 {
         let vm = unsafe { vm_ptr() };

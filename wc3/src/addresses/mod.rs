@@ -5,14 +5,20 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 macro_rules! address_group {
     (
         pub struct $name:ident {
-            $($field:ident: $static_addr:literal,)+
+            $(
+                $(#[$field_meta:meta])*
+                $field:ident: $static_addr:literal,
+            )+
         }
     ) => {
         #[repr(C)]
         #[derive(Debug, Clone, Copy)]
         #[allow(dead_code)]
         pub struct $name {
-            $(pub $field: usize,)+
+            $(
+                $(#[$field_meta])*
+                pub $field: usize,
+            )+
         }
 
         impl $name {
@@ -28,12 +34,16 @@ macro_rules! address_group {
 pub mod abilities;
 pub mod archives;
 pub mod buffs;
+pub mod data_store;
 pub mod frames;
 pub mod ce_ported;
 pub mod jass;
 pub mod map_format;
 pub mod objects;
 pub mod storm;
+pub mod agent;
+pub mod damage;
+pub mod sync;
 
 pub const IDA_BASE: usize = 0x400000;
 
@@ -45,6 +55,7 @@ pub struct GameAddrs {
     pub abilities: abilities::AbilityAddrs,
     pub archives: archives::ArchiveAddrs,
     pub buffs: buffs::BuffAddrs,
+    pub data_store: data_store::DataStoreAddrs,
     pub frames: frames::FrameAddrs,
     pub forces: ce_ported::forces::ForceAddrs,
     pub game_state: ce_ported::game_state::GameStateAddrs,
@@ -55,6 +66,9 @@ pub struct GameAddrs {
     pub map_format: map_format::MapFormatAddrs,
     pub objects: objects::ObjectAddrs,
     pub storm: storm::StormAddrs,
+    pub agent: agent::AgentAddrs,
+    pub damage: damage::DamageAddrs,
+    pub sync: sync::SyncAddrs,
 }
 
 impl GameAddrs {
@@ -64,6 +78,7 @@ impl GameAddrs {
             abilities: abilities::AbilityAddrs::from_base(base),
             archives: archives::ArchiveAddrs::from_base(base),
             buffs: buffs::BuffAddrs::from_base(base),
+            data_store: data_store::DataStoreAddrs::from_base(base),
             frames: frames::FrameAddrs::from_base(base),
             forces: ce_ported::forces::ForceAddrs::from_base(base),
             game_state: ce_ported::game_state::GameStateAddrs::from_base(base),
@@ -74,6 +89,9 @@ impl GameAddrs {
             map_format: map_format::MapFormatAddrs::from_base(base),
             objects: objects::ObjectAddrs::from_base(base),
             storm: storm::StormAddrs::from_base(base),
+            agent: agent::AgentAddrs::from_base(base),
+            damage: damage::DamageAddrs::from_base(base),
+            sync: sync::SyncAddrs::from_base(base),
         }
     }
 }

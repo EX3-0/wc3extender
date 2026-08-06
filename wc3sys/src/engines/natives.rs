@@ -21,7 +21,14 @@ struct PendingNative {
 unsafe impl Send for PendingNative {}
 
 static NATIVES: OnceLock<Mutex<HashMap<String, NativeRecord>>> = OnceLock::new();
-static PENDING: Mutex<Vec<PendingNative>> = Mutex::new(Vec::new());
+
+/// Plugin-supplied natives, kept for the lifetime of the process.
+///
+/// The game destroys and recreates JASS subsystem 5 on every map load
+/// (`sub_8CC030` -> `RegisterNatives` inside `LoadAndParseMap`), which wipes
+/// every registered native. Our entries therefore have to be re-registered on
+/// each pass, so this list is never drained.
+static PLUGIN_NATIVES: Mutex<Vec<PendingNative>> = Mutex::new(Vec::new());
 
 fn map() -> &'static Mutex<HashMap<String, NativeRecord>> {
     NATIVES.get_or_init(|| Mutex::new(HashMap::new()))
@@ -51,7 +58,7 @@ pub fn request_plugin_native(
         return Err("null function".to_string());
     }
 
-    PENDING.lock().unwrap().push(PendingNative {
+    PLUGIN_NATIVES.lock().unwrap().push(PendingNative {
         name,
         signature,
         func,
@@ -60,18 +67,18 @@ pub fn request_plugin_native(
     Ok(())
 }
 
+/// Re-register every plugin native into the current JASS native table.
+///
+/// Called from the `NativeRegistration` lifecycle event, which fires right
+/// after the game's own `RegisterNatives` batch. The table is fresh at that
+/// point, so we must push our full set again rather than a pending delta:
+/// anything missing here fails to bind when `common.j` is compiled, and an
+/// unbound `native` declaration kills the whole compile unit (common.j +
+/// blizzard.j + war3map.j), so *every* map fails to load.
 pub fn flush_pending() {
-    let mut queue = PENDING.lock().unwrap();
-    let drained: Vec<PendingNative> = queue.drain(..).collect();
-    drop(queue);
+    let queue = PLUGIN_NATIVES.lock().unwrap();
 
-    for n in drained {
-        crate::log_native_registration!(
-            "registering plugin native {} {}",
-            n.name.to_string_lossy(),
-            n.signature.to_string_lossy()
-        );
-
+    for n in queue.iter() {
         let ret = jass_raw::register_native(&n.name, &n.signature, n.func);
 
         crate::log_native_registration!(
@@ -80,6 +87,8 @@ pub fn flush_pending() {
             n.signature.to_string_lossy()
         );
     }
+
+    crate::log_native_registration!("re-registered {} plugin natives", queue.len());
 }
 
 #[allow(dead_code)]

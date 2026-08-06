@@ -6,7 +6,6 @@ use crate::engines;
 use crate::hooks as hook_manager;
 use crate::logging;
 
-use super::frame_registry;
 use super::structs::CFrame;
 
 use wc3::frames::queries as frame_queries;
@@ -15,7 +14,6 @@ use wc3::frames::create_by_type as create_by_type_logic;
 type StringHashNodeGrowFn = unsafe extern "thiscall" fn(usize, i32);
 type BaseFrameHashNodeGrowFn = unsafe extern "thiscall" fn(usize, i32);
 type FdFileReadFn = unsafe extern "C" fn(*const i8, usize, usize, usize) -> i32;
-type CObserverRegisterEventFn = unsafe extern "thiscall" fn(*mut c_void, u32, u32, *mut c_void) -> i32;
 type FrameDefCreateSimpleFrameFn = unsafe extern "C" fn(*const i8, *mut CFrame, i32) -> *mut CFrame;
 
 
@@ -112,7 +110,7 @@ pub unsafe extern "C" fn blz_frame_get_by_name(name_handle: u32, create_context:
 }
 
 pub unsafe extern "C" fn blz_get_mouse_hovered_frame() -> u32 {
-    unsafe { crate::ui::events::hovered_frame() as u32 }
+    unsafe { wc3::frames::input::hovered_frame().unwrap_or(0) as u32 }
 }
 
 pub unsafe extern "C" fn blz_hide_origin_frames(flag: u32) {
@@ -292,6 +290,25 @@ pub unsafe extern "C" fn blz_frame_set_value(frame: u32, value_ptr: u32) {
     if !unsafe { frame_queries::set_frame_value(frame as usize, value) } {
         let ft = unsafe { frame_queries::frame_type_of(frame as usize) };
         logging::warn(&format!("[frames] BlzFrameSetValue unsupported frame=0x{frame:x} type={ft:?}"));
+        return;
+    }
+
+    // Mirror W3CE Frame.cs:1678 — scripted slider mutations must propagate
+    // across the network. Sliders and scroll bars are the only frame types
+    // that carry a numeric value, so gate on those; other frame types with
+    // a "value" concept (status bars, progress indicators) are visual-only
+    // and W3CE does not sync them either.
+    let ft = unsafe { super::frame_registry::frame_type(frame as usize) };
+    if matches!(ft, super::frame_type::FrameType::CSlider | super::frame_type::FrameType::CScrollBar) {
+        let readback = unsafe { frame_queries::frame_value(frame as usize) }.unwrap_or(value);
+        let event = super::trigger_events::FrameEvent::SliderValueChanged;
+        if super::trigger_events::has_registration(frame as usize, event) {
+            super::sync::emit(
+                frame as usize,
+                event,
+                Some(&format!("{readback}")),
+            );
+        }
     }
 }
 
@@ -331,15 +348,46 @@ pub unsafe extern "C" fn blz_frame_set_model(
         return;
     }
 
-    let model = native_string_cstring(model_handle);
-    if !unsafe { frame_queries::set_frame_model(frame as usize, model.as_ptr(), model_type as i32, flag as i32) } {
-        let ft = unsafe { frame_queries::frame_type_of(frame as usize) };
-        logging::warn(&format!("[frames] BlzFrameSetModel unsupported frame=0x{frame:x} type={ft:?}"));
+    let Some(model_path) =
+        wc3::jass::raw::native_string_to_cstr(model_handle as usize)
+    else {
+        return;
+    };
+
+    let applied = unsafe {
+        wc3::frames::model::set_frame_model(
+            frame as usize,
+            model_path,
+            model_type as i32,
+            flag as i32,
+        )
+    };
+
+    let ft = unsafe { frame_queries::frame_type_of(frame as usize) };
+    if applied {
+        let sprite = unsafe { wc3::frames::model::sprite_of(frame as usize) };
+        logging::info(&format!(
+            "[frames] BlzFrameSetModel: frame=0x{frame:x} type={ft:?} model_type={model_type} flag={flag} sprite=0x{sprite:x}"
+        ));
+    } else {
+        logging::warn(&format!(
+            "[frames] BlzFrameSetModel unsupported frame=0x{frame:x} type={ft:?}"
+        ));
     }
 }
 
-pub unsafe extern "C" fn blz_frame_set_sprite_animate(frame: u32, primary_prop: u32, flags: u32) {
-    let _ = unsafe { frame_queries::set_frame_sprite_animate(frame as usize, primary_prop as i32, flags as i32) };
+pub unsafe extern "C" fn blz_frame_set_sprite_animate(
+    frame: u32,
+    primary_prop: u32,
+    flags: u32,
+) {
+    let _ = unsafe {
+        wc3::frames::model::set_frame_sprite_animate(
+            frame as usize,
+            primary_prop as i32,
+            flags as i32,
+        )
+    };
 }
 
 pub unsafe extern "C" fn blz_frame_set_texture(
@@ -489,6 +537,37 @@ pub unsafe extern "C" fn blz_frame_set_text(frame: u32, text_handle: u32) {
         logging::warn(&format!(
             "[frames] BlzFrameSetText unsupported frame=0x{frame:x} type={ft:?}"
         ));
+        return;
+    }
+
+    // Mirror W3CE Frame.cs:1394 — scripted editbox mutations must propagate
+    // across the network so every client sees the same text. Only editbox
+    // variants sync; static text frames (CTextFrame, CSimpleFontString, …)
+    // are visual-only and don't participate in the event stream.
+    let ft = unsafe { super::frame_registry::frame_type(frame as usize) };
+    use super::frame_type::FrameType;
+    if matches!(
+        ft,
+        FrameType::CEditBox
+            | FrameType::CGlueEditBoxWar3
+            | FrameType::CSlashChatBox
+            | FrameType::CChatEditBox
+            | FrameType::CChatEditBar
+    ) {
+        let event = super::trigger_events::FrameEvent::EditBoxTextChanged;
+        if super::trigger_events::has_registration(frame as usize, event) {
+            // W3CE uses a 250-byte wire budget. Preserve UTF-8 boundaries.
+            let text = c_text.to_string_lossy();
+            let mut boundary = text.len().min(250);
+            while !text.is_char_boundary(boundary) {
+                boundary -= 1;
+            }
+            super::sync::emit(
+                frame as usize,
+                event,
+                Some(&text[..boundary]),
+            );
+        }
     }
 }
 
@@ -613,55 +692,16 @@ pub unsafe extern "C" fn blz_frame_set_tooltip(frame: u32, tooltip: u32) {
     }
 }
 
-pub unsafe extern "C" fn blz_frame_set_script(frame: u32, event_id: u32, callback_id: u32) {
-    logging::info(&format!(
-        "[frames] BlzFrameSetScript entry: frame=0x{frame:x} event={event_id} cb=0x{callback_id:x}"
-    ));
-
-    if frame == 0 || callback_id == 0 {
-        logging::warn(&format!(
-            "[frames] BlzFrameSetScript skipped: frame=0x{frame:x} cb=0x{callback_id:x}"
-        ));
-        return;
-    }
-
-    if !unsafe { frame_registry::is_valid(frame as usize) } {
-        let vtable = unsafe { frame_registry::vtable(frame as usize) }.unwrap_or(0);
-        let off = unsafe { frame_registry::vtable_static_key(frame as usize) }.unwrap_or(0);
-        logging::warn(&format!(
-            "[frames] BlzFrameSetScript: unknown frame vtable frame=0x{frame:x} vtable=0x{vtable:x} static_key=0x{off:x}; registering anyway"
-        ));
-    }
-
-    super::events::register_event(frame as usize, event_id, callback_id);
-
-    let register_event: CObserverRegisterEventFn =
-        unsafe { core::mem::transmute(addresses::get().frames.c_observer_register_event) };
-
-    let parent_observer = unsafe {
-        let p = frame_registry::parent(frame as usize);
-        if p == 0 {
-            frame_queries::get_game_ui() as *mut c_void
-        } else {
-            p as *mut c_void
-        }
-    };
-
-    unsafe {
-        register_event(
-            frame as *mut c_void,
-            event_id,
-            event_id,
-            parent_observer,
-        )
-    };
-
-    logging::info(&format!(
-        "[frames] BlzFrameSetScript: frame=0x{frame:x} event={event_id} cb={callback_id}"
-    ));
+pub unsafe extern "C" fn frame_set_local_script(
+    frame: u32,
+    event_id: u32,
+    callback_id: u32,
+) {
+    super::local_scripts::set(frame as usize, event_id as i32, callback_id);
 }
 
 pub unsafe extern "C" fn blz_destroy_frame(frame: u32) {
+    super::local_scripts::remove_frame(frame as usize);
     if unsafe { frame_queries::destroy_frame(frame as usize) } {
         logging::info(&format!("[frames] BlzDestroyFrame called on 0x{frame:x}"));
     }
@@ -815,6 +855,7 @@ pub fn register_custom_natives() {
         ("BlzFrameGetByName", "(SI)I", blz_frame_get_by_name as *const c_void),
         ("TriggerRegisterFrameEvent", "(III)I", super::trigger_events::trigger_register_frame_event as *const c_void),
         ("BlzTriggerRegisterFrameEvent", "(III)I", super::trigger_events::trigger_register_frame_event as *const c_void),
+        ("FrameSetLocalScript", "(Hframehandle;Hframeevent;C)V", frame_set_local_script as *const c_void),
         ("GetTriggerFrame", "()I", super::trigger_events::get_trigger_frame as *const c_void),
         ("BlzGetTriggerFrame", "()I", super::trigger_events::get_trigger_frame as *const c_void),
         ("GetTriggerFrameEvent", "()I", super::trigger_events::get_trigger_frame_event as *const c_void),
@@ -828,7 +869,7 @@ pub fn register_custom_natives() {
         ("BlzHideOriginFrames", "(B)V", blz_hide_origin_frames as *const c_void),
         ("HideOriginFrames", "(B)V", blz_hide_origin_frames as *const c_void),
         ("GetCommandButtonData", "(II)I", ce_get_command_button_data as *const c_void),
-        ("BlzFrameSetTexture", "(ISII)V", blz_frame_set_texture as *const c_void),
+        ("BlzFrameSetTexture", "(Hframehandle;SIB)V", blz_frame_set_texture as *const c_void),
         ("BlzLoadTOCFile", "(S)I", blz_load_toc_file as *const c_void),
         ("BlzFrameSetAllPoints", "(II)V", blz_frame_set_all_points as *const c_void),
         ("BlzFrameClearAllPoints", "(I)V", blz_frame_clear_all_points as *const c_void),
@@ -849,7 +890,7 @@ pub fn register_custom_natives() {
         ("BlzFrameSetParent", "(II)V", blz_frame_set_parent as *const c_void),
         ("BlzFrameSetTooltip", "(II)V", blz_frame_set_tooltip as *const c_void),
         ("BlzFrameSetAbsPoint", "(IIRR)V", blz_frame_set_abs_point as *const c_void),
-        ("BlzFrameSetPoint", "(IIIIIRR)V", blz_frame_set_point as *const c_void),
+        ("BlzFrameSetPoint", "(Hframehandle;Hframepoint;Hframehandle;Hframepoint;RR)V", blz_frame_set_point as *const c_void),
         ("BlzFrameSetText", "(IS)V", blz_frame_set_text as *const c_void),
         ("BlzFrameAddText", "(IS)V", blz_frame_add_text as *const c_void),
         ("BlzFrameSetFont", "(ISRI)V", blz_frame_set_font as *const c_void),
@@ -876,7 +917,6 @@ pub fn register_custom_natives() {
         ("FrameSetSpriteAnimate", "(III)V", blz_frame_set_sprite_animate as *const c_void),
         ("BlzSimpleFontStringSetText", "(IS)V", blz_simple_font_string_set_text as *const c_void),
         ("BlzTextFrameSetText", "(IS)V", blz_text_frame_set_text as *const c_void),
-        ("BlzFrameSetScript", "(IIC)V", blz_frame_set_script as *const c_void),
         ("BlzFrameGetParent", "(I)I", blz_frame_get_parent as *const c_void),
         ("BlzFrameGetChild", "(II)I", blz_frame_get_child as *const c_void),
         ("BlzFrameGetChildrenCount", "(I)I", blz_frame_get_children_count as *const c_void),

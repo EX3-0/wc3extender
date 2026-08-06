@@ -8,5 +8,6 @@ address_group! {
         parse_wts: 0x708EA0,
         create_trigger_string: 0x709250,
         sub_479700: 0x479700,
+        process_object_data: 0x731AF0,
     }
 }

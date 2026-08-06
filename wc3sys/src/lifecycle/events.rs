@@ -22,3 +22,33 @@ impl JassFunctionCalled {
         }
     }
 }
+
+/// A `CNetCommandSyncStoreInteger` matching Blizzard's sync-store event/command
+/// pair has been delivered to this client by the engine. Emitted for every
+/// such packet regardless of namespace; consumers filter on `namespace`
+/// (the packet's `fileName`).
+#[derive(Debug, Clone)]
+pub struct SyncPacketReceived {
+    pub namespace: String,
+    pub prefix: String,
+    pub data: String,
+    /// JASS `player` handle of the client that broadcast the packet.
+    pub sender: u32,
+    /// Raw packet value. Namespace-defined semantics.
+    pub value: i32,
+}
+
+impl SyncPacketReceived {
+    pub fn as_abi(&self) -> wc3::events::SyncPacketReceived {
+        wc3::events::SyncPacketReceived {
+            namespace_ptr: self.namespace.as_ptr(),
+            namespace_len: self.namespace.len(),
+            prefix_ptr: self.prefix.as_ptr(),
+            prefix_len: self.prefix.len(),
+            data_ptr: self.data.as_ptr(),
+            data_len: self.data.len(),
+            sender: self.sender,
+            value: self.value,
+        }
+    }
+}

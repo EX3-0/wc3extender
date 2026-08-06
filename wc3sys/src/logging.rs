@@ -74,6 +74,26 @@ fn write_line(level: &str, msg: &str) {
     let _ = file.flush();
 }
 
+unsafe extern "system" {
+    fn GetModuleHandleA(name: *const i8) -> usize;
+}
+
+/// Log this DLL's runtime load base so crash-dump addresses can be resolved.
+///
+/// A dump address maps to a file/line with:
+///   RVA = crash_addr - base
+///   addr2line -e wc3sys.dll -f -C -i <ImageBase + RVA>
+pub fn log_module_base() {
+    let base = unsafe { GetModuleHandleA(b"wc3sys.dll\0".as_ptr() as *const i8) };
+    if base == 0 {
+        warn("[base] GetModuleHandleA(\"wc3sys.dll\") returned 0");
+        return;
+    }
+    info(&format!(
+        "[base] wc3sys.dll load base=0x{base:08x} (RVA = crash_addr - base; ImageBase=0x10000000)"
+    ));
+}
+
 pub fn error(msg: &str) { write_line("ERROR", msg); }
 pub fn warn(msg: &str)  { write_line("WARN",  msg); }
 pub fn info(msg: &str)  { write_line("INFO",  msg); }

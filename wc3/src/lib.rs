@@ -13,7 +13,9 @@ pub mod jass;
 pub mod patch;
 pub mod plugins;
 pub mod engines;
-pub mod events; 
+pub mod events;
+pub mod sync;
+pub mod triggers;
 
 mod sys;
 use std::sync::OnceLock;
@@ -38,6 +40,7 @@ pub use events::{
     LIFECYCLE_JASS_FUNCTION_CALLED,
     LIFECYCLE_MAIN_STARTED,
     LIFECYCLE_NATIVE_REGISTRATION,
+    LIFECYCLE_SYNC_PACKET_RECEIVED,
     LIFECYCLE_WAR3_MPQ_ARCHIVES_FAILED,
     LIFECYCLE_WAR3_MPQ_ARCHIVES_INITIALIZED,
     LIFECYCLE_WAR3_MPQ_ARCHIVES_INITIALIZING,
@@ -51,9 +54,10 @@ pub use jass::{
 };
 
 pub use engines::{
-	register_native
+    register_native
 };
 
+pub use triggers::EngineOverride;
 
 pub use hook::{
     Hook,

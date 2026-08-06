@@ -1,5 +1,7 @@
 pub mod frame_registry;
 pub mod frame_type;
+pub mod input;
+pub mod model;
 pub mod offsets;
 pub mod ops;
 pub mod queries;

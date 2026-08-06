@@ -45,3 +45,38 @@ impl fmt::Display for MapInfoFormatVersion {
         write!(f, "v{}", self.0)
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ObjectDataFormatVersion(pub i32);
+
+impl ObjectDataFormatVersion {
+    pub const V1: Self = Self(1);
+    pub const V2: Self = Self(2);
+    pub const V3: Self = Self(3);
+
+    pub const ROC: Self = Self::V1;
+    pub const TFT: Self = Self::V2;
+    pub const REFORGED: Self = Self::V3;
+
+    pub const fn value(self) -> i32 {
+        self.0
+    }
+}
+
+impl From<i32> for ObjectDataFormatVersion {
+    fn from(value: i32) -> Self {
+        Self(value)
+    }
+}
+
+impl From<ObjectDataFormatVersion> for i32 {
+    fn from(value: ObjectDataFormatVersion) -> Self {
+        value.0
+    }
+}
+
+impl fmt::Display for ObjectDataFormatVersion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "v{}", self.0)
+    }
+}

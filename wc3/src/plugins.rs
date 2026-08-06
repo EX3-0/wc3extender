@@ -158,6 +158,48 @@ macro_rules! __wc3_lifecycle_subscription {
         }
     };
 
+    (on_sync_packet_received, $callback:path) => {
+        $crate::LifecycleSubscription {
+            event: $crate::LIFECYCLE_SYNC_PACKET_RECEIVED,
+            callback: {
+                unsafe extern "C" fn trampoline(
+                    _kind: $crate::LifecycleEventKind,
+                    data: *const core::ffi::c_void,
+                ) {
+                    let event = unsafe { &*(data as *const $crate::events::SyncPacketReceived) };
+                    let namespace = if event.namespace_ptr.is_null() {
+                        ""
+                    } else {
+                        let bytes = unsafe {
+                            core::slice::from_raw_parts(event.namespace_ptr, event.namespace_len)
+                        };
+                        core::str::from_utf8(bytes).unwrap_or("")
+                    };
+                    let prefix = if event.prefix_ptr.is_null() {
+                        ""
+                    } else {
+                        let bytes = unsafe {
+                            core::slice::from_raw_parts(event.prefix_ptr, event.prefix_len)
+                        };
+                        core::str::from_utf8(bytes).unwrap_or("")
+                    };
+                    let data_str = if event.data_ptr.is_null() {
+                        ""
+                    } else {
+                        let bytes = unsafe {
+                            core::slice::from_raw_parts(event.data_ptr, event.data_len)
+                        };
+                        core::str::from_utf8(bytes).unwrap_or("")
+                    };
+
+                    $callback(namespace, prefix, data_str, event.sender, event.value);
+                }
+
+                trampoline
+            },
+        }
+    };
+
     ($unknown:ident, $callback:path) => {
         compile_error!(concat!(
             "unknown WC3 lifecycle callback: ",

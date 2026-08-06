@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-mod events;
+pub mod events;
 mod handlers;
 mod manager;
 pub mod plugin_bridge;

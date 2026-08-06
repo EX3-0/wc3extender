@@ -9,12 +9,15 @@ pub const POPULATE_MAP_LIST: &str = "maps_populate_map_list";
 pub const GET_CURRENT_EDITOR_BUILD: &str = "maps_get_current_editor_build";
 pub const PARSE_WTS: &str = "maps_parse_wts";
 pub const SUB_479700: &str = "maps_sub_479700";
+pub const PROCESS_OBJECT_DATA: &str = "maps_process_object_data";
 
 pub type LoadWar3mapFileFn = unsafe extern "C" fn(data: usize, a2: i32, a3: i32) -> i32;
 pub type LoadMapFn = unsafe extern "C" fn(path: *const u8, a2: i32) -> i32;
 pub type PopulateMapListFn = unsafe extern "C" fn(a1: *mut i32, a2: *mut i32) -> i32;
 pub type GetCurrentEditorBuildFn = unsafe extern "C" fn(value: usize) -> i32;
 pub type ParseWtsFn = unsafe extern "thiscall" fn(this: usize, a2: i32) -> i32;
+pub type ProcessObjectDataFn =
+    unsafe extern "C" fn(data: usize, write: i32, owner: usize) -> i32;
 pub type Sub479700Fn =
     unsafe extern "thiscall" fn(this: usize, str1: usize, a3: i32, a4: i32, a5: i32) -> i32;
 
@@ -70,6 +73,14 @@ pub fn sub_479700(handler: Sub479700Fn) -> InlineHook {
     InlineHook::new(
         SUB_479700,
         addresses::get().map_format.sub_479700,
+        handler as *const () as usize,
+    )
+}
+
+pub fn process_object_data(handler: ProcessObjectDataFn) -> InlineHook {
+    InlineHook::new(
+        PROCESS_OBJECT_DATA,
+        addresses::get().map_format.process_object_data,
         handler as *const () as usize,
     )
 }

@@ -1,13 +1,20 @@
+//! Frame-event trigger registry + emitter.
+//!
+//! Registrations live here (`BlzTriggerRegisterFrameEvent`). Firing builds
+//! a `FrameEventTrigger` override and calls `crate::triggers::emit`, so the
+//! four `BlzGetTriggerFrame{,Event,Value,Text}` natives can read the
+//! payload back through the shared trigger override stack.
+//!
+//! `FrameEventTrigger` is hand-written (not `custom_trigger!` macro'd)
+//! because its `value` and `text` slots are already `Option<T>` — a real
+//! "was this even present in this event" signal, unlike the always-populated
+//! frame / event-id fields.
+
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use crate::jass::custom_triggers::{self, CustomTriggerContext};
 use crate::jass::raw;
-use crate::logging;
-use crate::addresses;
-
 use super::frame_registry;
-use super::frame_type::FrameType;
 
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -35,7 +42,7 @@ pub enum FrameEvent {
 }
 
 impl FrameEvent {
-    fn from_i32(value: i32) -> Option<Self> {
+    pub(crate) fn from_i32(value: i32) -> Option<Self> {
         match value {
             1 => Some(Self::ControlClick),
             2 => Some(Self::MouseEnter),
@@ -60,6 +67,47 @@ impl FrameEvent {
             _ => None,
         }
     }
+
+    /// Coerce a captured payload to the same shape produced after a sync
+    /// round-trip. Numeric events expose only `value`; all other events expose
+    /// text, using an empty string when the wire payload is empty.
+    pub(crate) fn trigger_payload(
+        self,
+        value: Option<f32>,
+        text: Option<String>,
+    ) -> (Option<f32>, Option<String>) {
+        match self {
+            Self::SliderValueChanged
+            | Self::PopupMenuItemChanged
+            | Self::MouseWheel
+            | Self::MouseUp
+            | Self::MouseDown => (value, None),
+            _ => (None, Some(text.unwrap_or_default())),
+        }
+    }
+}
+
+/// Override bag active while a frame trigger is firing. Populates the
+/// standard triggering-trigger/player/event-id trio and the four
+/// frame-specific `BlzGetTriggerFrame*` getters.
+pub struct FrameEventTrigger {
+    pub trigger: u32,
+    pub player: u32,
+    pub event_id: i32,
+    pub frame: usize,
+    pub frame_event: i32,
+    pub value: Option<f32>,
+    pub text: Option<String>,
+}
+
+impl wc3::EngineOverride for FrameEventTrigger {
+    fn triggering_trigger(&self) -> Option<u32> { Some(self.trigger) }
+    fn triggering_player(&self)  -> Option<u32> { Some(self.player) }
+    fn trigger_event_id(&self)   -> Option<i32> { Some(self.event_id) }
+    fn trigger_frame(&self)      -> Option<usize> { Some(self.frame) }
+    fn trigger_frame_event(&self) -> Option<i32> { Some(self.frame_event) }
+    fn trigger_frame_value(&self) -> Option<f32> { self.value }
+    fn trigger_frame_text(&self)  -> Option<String> { self.text.clone() }
 }
 
 #[derive(Debug, Clone)]
@@ -78,51 +126,22 @@ pub fn clear() {
     registry().lock().unwrap().clear();
 }
 
-fn event_supported_by_frame(frame: usize, event: FrameEvent) -> bool {
-    let frame_type = unsafe { frame_registry::frame_type(frame) };
-    match event {
-        FrameEvent::CheckboxChecked | FrameEvent::CheckboxUnchecked => matches!(
-            frame_type,
-            FrameType::CCheckBox | FrameType::CGlueCheckBoxWar3
-        ),
-        FrameEvent::PopupMenuItemChanged => matches!(
-            frame_type,
-            FrameType::CPopupMenu | FrameType::CGluePopupMenuWar3
-        ),
-        FrameEvent::SliderValueChanged => frame_type == FrameType::CSlider,
-        FrameEvent::EditBoxTextChanged | FrameEvent::EditBoxEnter => matches!(
-            frame_type,
-            FrameType::CEditBox
-                | FrameType::CChatEditBox
-                | FrameType::CGlueEditBoxWar3
-                | FrameType::CChatEditBar
-        ),
-        _ => true,
-    }
-}
-
-fn player_handle(index: u32) -> u32 {
-    let f: raw::PlayerFn = unsafe { core::mem::transmute(addresses::get().jass.player) };
-    unsafe { f(index) }
-}
-
 pub fn register_frame_event(trigger: u32, frame: usize, event_id: i32) -> i32 {
     let Some(frame_event) = FrameEvent::from_i32(event_id) else {
         return 0;
     };
 
-    if trigger == 0 || frame == 0 || !unsafe { frame_registry::is_valid(frame) } {
+    if trigger == 0 {
         return 0;
     }
 
-    if !event_supported_by_frame(frame, frame_event) {
-        let ft = unsafe { frame_registry::frame_type(frame) };
-        logging::warn(&format!(
-            "[frames/trigger_events] unsupported frame event {:?} for frame=0x{frame:x} type={ft:?}",
-            frame_event
-        ));
+    if !super::engine_events::subscribe_frame_event(frame, frame_event) {
         return 0;
     }
+
+    // Registration order is deterministic across clients, so assign the
+    // cross-client ID here rather than waiting until one client sends.
+    super::frame_ids::assign_or_get(frame);
 
     registry()
         .lock()
@@ -154,7 +173,44 @@ pub fn register_frame_event(trigger: u32, frame: usize, event_id: i32) -> i32 {
     0
 }
 
-pub fn fire_frame_event(frame: usize, frame_event: FrameEvent, value: Option<f32>, text: Option<String>) {
+pub fn has_registration(frame: usize, frame_event: FrameEvent) -> bool {
+    registry()
+        .lock()
+        .unwrap()
+        .get(&frame)
+        .is_some_and(|entries| {
+            entries.iter().any(|entry| entry.frame_event == frame_event)
+        })
+}
+
+pub(crate) fn fire_trigger(
+    trigger: u32,
+    frame: usize,
+    frame_event: FrameEvent,
+    value: Option<f32>,
+    text: Option<String>,
+    player: u32,
+) {
+    let context = FrameEventTrigger {
+        trigger,
+        player,
+        event_id: frame_event as i32,
+        frame,
+        frame_event: frame_event as i32,
+        value,
+        text,
+    };
+
+    crate::triggers::emit(trigger, context);
+}
+
+pub fn fire_frame_event(
+    frame: usize,
+    frame_event: FrameEvent,
+    value: Option<f32>,
+    text: Option<String>,
+    player: u32,
+) {
     let entries = registry()
         .lock()
         .unwrap()
@@ -167,17 +223,14 @@ pub fn fire_frame_event(frame: usize, frame_event: FrameEvent, value: Option<f32
             continue;
         }
 
-        let ctx = CustomTriggerContext {
-            triggering_trigger: Some(entry.trigger),
-            triggering_player: Some(player_handle(0)),
-            triggering_event_id: Some(frame_event as i32),
-            trigger_frame: Some(frame),
-            trigger_frame_event: Some(frame_event as i32),
-            trigger_frame_value: value,
-            trigger_frame_text: text.clone(),
-        };
-
-        custom_triggers::fire_custom_trigger(entry.trigger, ctx);
+        fire_trigger(
+            entry.trigger,
+            frame,
+            frame_event,
+            value,
+            text.clone(),
+            player,
+        );
     }
 }
 
@@ -186,26 +239,23 @@ pub unsafe extern "C" fn trigger_register_frame_event(trigger: u32, frame: u32, 
 }
 
 pub unsafe extern "C" fn get_trigger_frame() -> u32 {
-    custom_triggers::current_context()
-        .and_then(|ctx| ctx.trigger_frame)
+    crate::triggers::resolve(|o| o.trigger_frame())
         .unwrap_or(0) as u32
 }
 
 pub unsafe extern "C" fn get_trigger_frame_event() -> u32 {
-    custom_triggers::current_context()
-        .and_then(|ctx| ctx.trigger_frame_event)
+    crate::triggers::resolve(|o| o.trigger_frame_event())
         .unwrap_or(0) as u32
 }
 
 pub unsafe extern "C" fn get_trigger_frame_value() -> u32 {
-    custom_triggers::current_context()
-        .and_then(|ctx| ctx.trigger_frame_value)
+    crate::triggers::resolve(|o| o.trigger_frame_value())
         .unwrap_or(0.0)
         .to_bits()
 }
 
 pub unsafe extern "C" fn get_trigger_frame_text() -> u32 {
-    let Some(text) = custom_triggers::current_context().and_then(|ctx| ctx.trigger_frame_text) else {
+    let Some(text) = crate::triggers::resolve(|o| o.trigger_frame_text()) else {
         return 0;
     };
 
@@ -213,5 +263,5 @@ pub unsafe extern "C" fn get_trigger_frame_text() -> u32 {
         return 0;
     };
 
-    crate::jass::raw::make_jass_string(c_text.as_ptr() as *const u8) as u32
+    raw::make_jass_string(c_text.as_ptr() as *const u8) as u32
 }

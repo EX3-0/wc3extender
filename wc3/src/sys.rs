@@ -34,5 +34,6 @@ sys_fn!(pub(crate) wc3sys_is_plugin_loaded: extern "C" fn(*const u8) -> bool);
 sys_fn!(pub(crate) wc3sys_callbacks_mint: extern "C" fn(*const u8, u64) -> u32);
 sys_fn!(pub(crate) wc3sys_mount_mpq_file: extern "C" fn(*const u8, i32) -> u32);
 sys_fn!(pub(crate) wc3sys_queue_mpq_file: extern "C" fn(*const u8, i32) -> i32);
+sys_fn!(pub(crate) wc3sys_sync_send: extern "C" fn(*const u8, *const u8, *const u8, i32) -> bool);
 
 sys_fn!(pub(crate) wc3sys_game_addrs: extern "C" fn() -> *const crate::addresses::GameAddrs);

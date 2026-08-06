@@ -4,6 +4,7 @@ use crate::{addresses, archives, engines, jass, lifecycle, logging, maps, native
 
 pub unsafe extern "system" fn worker_thread(_param: *mut c_void) -> u32 {
     let _ = logging::init();
+    logging::log_module_base();
 
     if let Err(e) = addresses::init_from_process() {
         logging::error(&format!("address init failed: {e}"));

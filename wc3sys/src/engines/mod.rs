@@ -83,10 +83,6 @@ pub fn request_plugin_native(
     natives::request_plugin_native(name, signature, func)
 }
 
-pub fn try_dispatch_callback_code(code_id: u32, context: CallbackContext) -> bool {
-    manager::try_dispatch_callback_code(code_id, context)
-}
-
 pub fn init() -> crate::error::Result<()> {
     manager::init()
 }

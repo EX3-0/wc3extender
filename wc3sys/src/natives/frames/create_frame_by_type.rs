@@ -1,9 +1,9 @@
-//! `BlzCreateFrameByType` — create a frame from an explicit engine frame-type
+//! `BlzCreateFrameByType` â€” create a frame from an explicit engine frame-type
 //! name (e.g. "BACKDROP", "TEXT", "BUTTON") plus an optional inherits-from
 //! template, instead of looking a template up by name in the FDF registry.
 //!
 //! Ported from W3CE `CFrame.CreateFrameByType` (Frame.cs:1897). Kept as its own
-//! module deliberately — it does NOT live in the `ce_ported/frames.rs` godfile,
+//! module deliberately â€” it does NOT live in the `ce_ported/frames.rs` godfile,
 //! so the eventual un-godfiling has a clean seam here already.
 //!
 //! JASS ABI: `(SSHframehandle;SI)Hframehandle;`
@@ -39,10 +39,12 @@ type CFrameCreateFn =
 type CSimpleFrameCreateFn = unsafe extern "C" fn(usize, *mut c_void, i32) -> *mut c_void;
 
 // BASEFRAMEHASHNODE_HASHKEY_STR__Ptr(table, str) -> node ptr
-type BaseFrameHashNodeHashKeyStrFn = unsafe extern "C" fn(usize, *const i8) -> usize;
+type BaseFrameHashNodeHashKeyStrFn =
+    unsafe extern "thiscall" fn(usize, *const i8) -> usize;
 
 // BASEFRAMEHASHNODE_Inherit(node, inheritsNode)
-type BaseFrameHashNodeInheritFn = unsafe extern "C" fn(usize, usize) -> usize;
+type BaseFrameHashNodeInheritFn =
+    unsafe extern "thiscall" fn(usize, usize) -> usize;
 
 // ---- helpers ----------------------------------------------------------------
 
@@ -124,7 +126,7 @@ pub unsafe extern "C" fn blz_create_frame_by_type(
     // Copy the frame name into the node (+28). The incoming JASS string arg is
     // already a native-string pointer, which CopyNativeString expects as source.
     if name.is_some() && name_handle != 0 {
-        type CopyNativeStringFn = unsafe extern "C" fn(usize, usize) -> i32;
+        type CopyNativeStringFn = unsafe extern "thiscall" fn(usize, usize) -> i32;
         let copy: CopyNativeStringFn =
             unsafe { core::mem::transmute(addrs.frames.copy_native_string) };
         unsafe { copy(node + create_by_type_logic::NODE_NAME_NATIVE_STRING, name_handle as usize) };

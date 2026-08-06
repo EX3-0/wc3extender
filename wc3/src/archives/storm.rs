@@ -32,12 +32,8 @@ pub type SFileLoadFileFn = unsafe extern "C" fn(
 
 pub type SFileUnloadFileFn = unsafe extern "C" fn(file: usize) -> i32;
 
-pub type SMemAllocFn = unsafe extern "C" fn(
-    size: u32,
-    trace_name: usize,
-    trace_line: i32,
-    flags: i32,
-) -> *mut u8;
+pub type SMemAllocFn =
+    unsafe extern "C" fn(size: u32, trace_name: usize, trace_line: i32, flags: i32) -> *mut u8;
 
 pub type SMemFreeFn =
     unsafe extern "C" fn(handle: usize, trace_name: usize, trace_line: i32) -> i32;
@@ -97,13 +93,7 @@ pub fn read_file(file: usize, buffer: &mut [u8]) -> Option<usize> {
 
     let ok = unsafe {
         let f: SFileReadFileFn = core::mem::transmute(addrs.storm.sfile_read_file);
-        f(
-            file,
-            buffer.as_mut_ptr(),
-            buffer.len() as i32,
-            &mut read,
-            0,
-        )
+        f(file, buffer.as_mut_ptr(), buffer.len() as i32, &mut read, 0)
     };
 
     if ok == 0 {

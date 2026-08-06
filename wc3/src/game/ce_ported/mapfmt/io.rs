@@ -128,6 +128,25 @@ impl<'a> Reader<'a> {
         Ok(String::from_utf8_lossy(bytes).into_owned())
     }
 
+    pub fn read_cstr_bytes(&mut self) -> Result<&'a [u8]> {
+        let start = self.pos;
+        loop {
+            if self.pos >= self.data.len() {
+                return Err(Error::InvalidData(
+                    "Reached end of the stream without encountering a \\0 character \
+                     to mark the end of the string."
+                        .to_string(),
+                ));
+            }
+            let byte = self.data[self.pos];
+            self.pos += 1;
+            if byte == 0 {
+                break;
+            }
+        }
+        Ok(&self.data[start..self.pos - 1])
+    }
+
     pub fn read_color_bgra(&mut self) -> Result<Color> {
         let blue = self.read_u8()?;
         let green = self.read_u8()?;
@@ -175,6 +194,10 @@ impl Writer {
 
     pub fn write_byte(&mut self, value: u8) {
         self.write_u8(value);
+    }
+
+    pub fn write_bytes(&mut self, bytes: &[u8]) {
+        self.buf.extend_from_slice(bytes);
     }
 
     pub fn write_i32(&mut self, value: i32) {

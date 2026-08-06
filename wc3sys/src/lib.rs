@@ -52,3 +52,4 @@ pub extern "system" fn DllMain(
 
     1
 }
+pub mod triggers;

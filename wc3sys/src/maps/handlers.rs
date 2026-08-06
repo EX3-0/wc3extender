@@ -1,7 +1,7 @@
 use core::ffi::CStr;
 
+use wc3::game::data_store::DataStore;
 use wc3::mapfmt::{MapDoodads, MapInfo, MapInfoFormatVersion};
-use wc3::memory;
 
 use crate::addresses;
 use crate::hooks;
@@ -10,32 +10,9 @@ use crate::logging;
 use super::hooks as map_hooks;
 use super::state;
 
-const DATA_BUFFER_OFFSET: usize = 4;
-const DATA_LENGTH_OFFSET: usize = 16;
-
-unsafe fn buffer_view(data: usize) -> Option<(usize, usize)> {
-    let buffer = unsafe { memory::read_usize(data + DATA_BUFFER_OFFSET) };
-    let length = unsafe { memory::read_i32(data + DATA_LENGTH_OFFSET) };
-
-    if buffer == 0 || length <= 0 {
-        return None;
-    }
-
-    Some((buffer, length as usize))
-}
-
-unsafe fn overwrite_buffer(buffer: usize, bytes: &[u8], capacity: usize) {
-    let count = bytes.len().min(capacity);
-    unsafe {
-        core::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer as *mut u8, count);
-    }
-}
-
 pub unsafe extern "C" fn load_w3i(data: usize, a2: i32, a3: i32) -> i32 {
-    if let Some((buffer, length)) = unsafe { buffer_view(data) } {
-        let bytes = unsafe { core::slice::from_raw_parts(buffer as *const u8, length).to_vec() };
-
-        match MapInfo::from_bytes(&bytes) {
+    if let Some(store) = unsafe { DataStore::from_raw(data) } {
+        match MapInfo::from_bytes(&unsafe { store.bytes() }) {
             Ok(mut info) => {
                 state::set_current_editor_version(info.editor_version);
 
@@ -44,14 +21,12 @@ pub unsafe extern "C" fn load_w3i(data: usize, a2: i32, a3: i32) -> i32 {
                 state::set_required_trigger_string_ids(required);
                 state::set_shallow_wts(true);
 
-                if info.format_version > MapInfoFormatVersion::V25 {
+                if info.format_version > MapInfoFormatVersion::TFT {
                     state::set_current_format_version(info.format_version);
-                    info.format_version = MapInfoFormatVersion::V25;
+                    info.format_version = MapInfoFormatVersion::TFT;
 
                     match info.to_bytes() {
-                        Ok(downgraded) => {
-                            unsafe { overwrite_buffer(buffer, &downgraded, length) };
-                        }
+                        Ok(downgraded) => unsafe { store.replace(&downgraded) },
                         Err(e) => logging::error(&format!("maps: w3i downgrade failed: {e}")),
                     }
                 }
@@ -67,18 +42,14 @@ pub unsafe extern "C" fn load_w3i(data: usize, a2: i32, a3: i32) -> i32 {
 }
 
 pub unsafe extern "C" fn load_doo(data: usize, a2: i32, a3: i32) -> i32 {
-    if let Some((buffer, length)) = unsafe { buffer_view(data) } {
-        let bytes = unsafe { core::slice::from_raw_parts(buffer as *const u8, length).to_vec() };
-
-        match MapDoodads::from_bytes(&bytes) {
+    if let Some(store) = unsafe { DataStore::from_raw(data) } {
+        match MapDoodads::from_bytes(&unsafe { store.bytes() }) {
             Ok(mut doodads) => {
                 if doodads.use_new_format {
                     doodads.use_new_format = false;
 
                     match doodads.to_bytes() {
-                        Ok(downgraded) => {
-                            unsafe { overwrite_buffer(buffer, &downgraded, length) };
-                        }
+                        Ok(downgraded) => unsafe { store.replace(&downgraded) },
                         Err(e) => logging::error(&format!("maps: doo downgrade failed: {e}")),
                     }
                 }

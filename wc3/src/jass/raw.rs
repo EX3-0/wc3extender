@@ -3,6 +3,10 @@ use core::ffi::{c_void, CStr};
 use crate::addresses;
 
 pub use super::abi::{
+    CreateTriggerFn,
+    DestroyTriggerFn,
+    GetLocalPlayerFn,
+    GetPlayerIdFn,
     IsTriggerEnabledFn,
     JassGetSubsystemFn,
     JassInstanceFromIndexFn,
@@ -13,9 +17,40 @@ pub use super::abi::{
     MakeJassStringFn,
     PlayerFn,
     RegisterNativeFn,
+    TriggerAddActionFn,
     TriggerEvaluateFn,
     TriggerExecuteFn,
 };
+
+pub fn get_local_player() -> u32 {
+    let f: GetLocalPlayerFn =
+        unsafe { core::mem::transmute(addresses::get().jass.get_local_player) };
+    unsafe { f() }
+}
+
+pub fn create_trigger() -> u32 {
+    let f: CreateTriggerFn =
+        unsafe { core::mem::transmute(addresses::get().jass.create_trigger) };
+    unsafe { f() }
+}
+
+pub fn destroy_trigger(trigger: u32) {
+    if trigger == 0 {
+        return;
+    }
+    let f: DestroyTriggerFn =
+        unsafe { core::mem::transmute(addresses::get().jass.destroy_trigger) };
+    unsafe { f(trigger) }
+}
+
+pub fn trigger_add_action(trigger: u32, action: u32) -> u32 {
+    if trigger == 0 || action == 0 {
+        return 0;
+    }
+    let f: TriggerAddActionFn =
+        unsafe { core::mem::transmute(addresses::get().jass.trigger_add_action) };
+    unsafe { f(trigger, action) }
+}
 
 pub fn make_jass_string(c_string: *const u8) -> i32 {
     let addrs = addresses::get();
@@ -78,7 +113,8 @@ pub fn jass_string_handle_to_arg(handle: u32, instance_index: u32) -> Option<usi
     }
 }
 
-pub fn native_string_to_str(native_string: usize) -> Option<String> {
+/// Resolve a Warcraft 1.29 `JassStringArg*` to its engine-owned C string.
+pub fn native_string_to_cstr(native_string: usize) -> Option<*const i8> {
     if native_string == 0 {
         return None;
     }
@@ -91,11 +127,16 @@ pub fn native_string_to_str(native_string: usize) -> Option<String> {
 
         let c_string = ((value + 0x1C) as *const *const i8).read_unaligned();
         if c_string.is_null() {
-            return None;
+            None
+        } else {
+            Some(c_string)
         }
-
-        Some(CStr::from_ptr(c_string).to_string_lossy().into_owned())
     }
+}
+
+pub fn native_string_to_str(native_string: usize) -> Option<String> {
+    let c_string = native_string_to_cstr(native_string)?;
+    Some(unsafe { CStr::from_ptr(c_string) }.to_string_lossy().into_owned())
 }
 
 pub fn jass_string_handle_to_str(handle: u32, instance_index: u32) -> Option<String> {

@@ -1,3 +1,4 @@
+mod compat;
 mod handlers;
 mod header;
 pub mod hooks;
@@ -17,6 +18,7 @@ pub fn init() -> crate::error::Result<()> {
     hook_manager::install(hooks::populate_map_list(header::populate_map_list))?;
     hook_manager::install(hooks::parse_wts(wts::parse_wts))?;
     hook_manager::install(hooks::sub_479700(wts::sub_479700))?;
+    hook_manager::install(hooks::process_object_data(compat::process_object_data))?;
 
     logging::info("maps: reforged compatibility hooks installed");
     Ok(())
